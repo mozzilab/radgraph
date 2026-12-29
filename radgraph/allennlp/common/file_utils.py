@@ -2,11 +2,13 @@
 Utilities for working with the local dataset cache.
 """
 
+import errno
 import glob
 import os
 import logging
 import tempfile
 import json
+from contextlib import contextmanager
 from os import PathLike
 from urllib.parse import urlparse
 from pathlib import Path
@@ -41,6 +43,30 @@ if os.path.exists(DEPRECATED_CACHE_DIRECTORY):
         f"Deprecated cache directory found ({DEPRECATED_CACHE_DIRECTORY}).  "
         f"Please remove this directory from your system to free up space."
     )
+
+
+@contextmanager
+def read_lock(lock_path: Union[str, PathLike]) -> Iterator[None]:
+    """
+    Hold a file lock while reading, or proceed without one if the lock file can't be
+    created because the location is not writable (e.g. a model cache on a read-only mount).
+
+    Only use this to guard reads. Code that writes should use `FileLock` directly, so that
+    it never runs unlocked.
+    """
+    lock = FileLock(lock_path)
+    try:
+        lock.acquire()
+    except OSError as err:
+        if err.errno not in (errno.EROFS, errno.EACCES, errno.EPERM):
+            raise
+        logger.debug("reading without a lock, cannot write %s: %s", lock_path, err)
+        yield
+        return
+    try:
+        yield
+    finally:
+        lock.release()
 
 
 def url_to_filename(url: str, etag: str = None) -> str:

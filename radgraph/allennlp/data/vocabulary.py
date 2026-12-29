@@ -14,7 +14,7 @@ from typing import Any, Callable, Dict, Iterable, List, Optional, Set, Union, TY
 from filelock import FileLock
 
 from radgraph.allennlp.common import Registrable
-from radgraph.allennlp.common.file_utils import cached_path
+from radgraph.allennlp.common.file_utils import cached_path, read_lock
 from radgraph.allennlp.common.checks import ConfigurationError
 from radgraph.allennlp.common.tqdm import Tqdm
 from radgraph.allennlp.common.util import namespace_match
@@ -337,8 +337,9 @@ class Vocabulary(Registrable):
                 raise ConfigurationError(f"{directory} is neither a directory nor an archive")
 
         # We use a lock file to avoid race conditions where multiple processes
-        # might be reading/writing from/to the same vocab files at once.
-        with FileLock(os.path.join(directory, ".lock")):
+        # might be reading/writing from/to the same vocab files at once. The directory
+        # may be read-only, in which case we read without the lock.
+        with read_lock(os.path.join(directory, ".lock")):
             with codecs.open(
                 os.path.join(directory, NAMESPACE_PADDING_FILE), "r", "utf-8"
             ) as namespace_file:
